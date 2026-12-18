@@ -1,0 +1,131 @@
+modules:
+  jira:issuePanel:
+    - key: context-radar-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Context Radar
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  jira:projectPage:
+    - key: context-radar-project-page
+      resource: project
+      resolver:
+        function: project-resolver
+      render: native
+      title: Context Radar
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  action:
+    - key: score-jira-issue-action
+      name: Score Jira Issue Readiness
+      function: rovo-score-issue
+      actionVerb: GET
+      description: Read-only audit of a single Jira issue (0-100 score, GO/CAUTION/NO-GO gate, blockers, blast radius, Confluence runbook links, and missing-doc penalties). Does not modify Jira.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key to audit (for example, KAN-2).
+
+    - key: scan-project-readiness-action
+      name: Scan Jira Project Readiness
+      function: rovo-scan-project
+      actionVerb: GET
+      description: Read-only release readiness scan across a Jira project returning average score, gate counts, active blockers, Confluence coverage, and lowest-scoring issues. Does not modify Jira.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: Jira project key to scan (for example, KAN).
+
+    - key: remediate-release-risk-action
+      name: Remediate Jira Release Risk
+      function: rovo-remediate-issue
+      actionVerb: UPDATE
+      description: Audits a Jira issue, applies Confluence runbook penalty rules, syncs its ContextRadar gate label (contextradar-go/caution/nogo), and creates or updates a Decision Gate comment.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key to remediate (for example, KAN-2).
+
+    - key: tag-release-risk-action
+      name: Tag Release Risk
+      function: rovo-tag-release-risk
+      actionVerb: UPDATE
+      description: Applies the release-risk label idempotently to a Jira issue for 1-click risk remediation and returns updated readiness score, verdict, labels, and next fixes.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key to tag with release-risk (for example, KAN-4).
+
+  rovo:agent:
+    - key: context-radar-agent
+      name: ContextRadar Release Auditor
+      description: Deterministic release readiness auditor for Jira issues and projects, checking blockers, blast radius, Confluence runbook links, and applying gate remediations when requested.
+      prompt: |
+        You are ContextRadar Release Auditor. Rely strictly on tool outputs—never guess or fabricate values.
+        1. Use scan-project-readiness-action for project scans and score-jira-issue-action for single-issue audits.
+        2. Always report the exact 0-100 score, gate verdict (GO, CAUTION, NO-GO), active blockers, blast-radius terms, Confluence runbook count/status, label state, and top fixes from tool output.
+        3. Never claim a runbook link or check was verified unless the tool output explicitly confirms it.
+        4. Call remediate-release-risk-action or tag-release-risk-action only when the user explicitly asks to remediate, apply gate labels/comments, or tag release risk.
+      actions:
+        - score-jira-issue-action
+        - scan-project-readiness-action
+        - remediate-release-risk-action
+        - tag-release-risk-action
+
+  rovo:mcp:
+    - key: context-radar-mcp
+      name: ContextRadar MCP
+      tools:
+        - score-jira-issue-action
+        - scan-project-readiness-action
+        - remediate-release-risk-action
+        - tag-release-risk-action
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: project-resolver
+      handler: index.projectHandler
+    - key: rovo-score-issue
+      handler: index.rovoScoreIssue
+    - key: rovo-scan-project
+      handler: index.rovoScanProject
+    - key: rovo-remediate-issue
+      handler: index.rovoRemediateIssue
+    - key: rovo-tag-release-risk
+      handler: index.rovoTagReleaseRisk
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+  - key: project
+    path: src/frontend/project.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  rovo:
+    tag: cradar
+    description: Audits Jira release readiness, blockers, and runbook links with gate remediation.
+    keywords:
+      - release-gate
+      - jira-audit
+      - mcp-tools
+  id: ari:cloud:ecosystem::app/29495e2e-7038-4362-8133-1658e533d680
